@@ -30,8 +30,7 @@ async def index_project(request: Request, project_id: str, push_request: PushReq
         db_client=request.app.mongo_client
     )
 
-    chunk_model = await ChunkModel.create_instance(db_client=request.app.mongo_client )
-
+    chunk_model = await ChunkModel.create_instance(db_client=request.app.mongo_client)
 
     project = await project_model.get_project_or_create_one(
         project_id=project_id
@@ -50,13 +49,13 @@ async def index_project(request: Request, project_id: str, push_request: PushReq
         generation_client=request.app.generation_client,
         embedding_client=request.app.embedding_client,
         template_parser=request.app.template_parser,
-
     )
 
     has_records = True
     page_no = 1
     inserted_items_count = 0
     idx = 0
+    is_first_page = True  # only this page is allowed to trigger a collection reset
 
     while has_records:
         page_chunks = await chunk_model.get_poject_chunks(project_id=project.id, page_no=page_no)
@@ -67,15 +66,20 @@ async def index_project(request: Request, project_id: str, push_request: PushReq
             has_records = False
             break
 
-        chunks_ids =  list(range(idx, idx + len(page_chunks)))
+        chunks_ids = list(range(idx, idx + len(page_chunks)))
         idx += len(page_chunks)
         
+        # Reset (delete + recreate the collection) only on the first page.
+        # Passing do_reset on every page would wipe out the chunks from
+        # every previously inserted page each time this loop iterates,
+        # leaving only the LAST page's chunks in the vector DB.
         is_inserted = nlp_controller.index_into_vector_db(
             project=project,
             chunks=page_chunks,
-            do_reset=push_request.do_reset,
+            do_reset=push_request.do_reset if is_first_page else False,
             chunks_ids=chunks_ids
         )
+        is_first_page = False
 
         if not is_inserted:
             return JSONResponse(
@@ -93,7 +97,7 @@ async def index_project(request: Request, project_id: str, push_request: PushReq
             "inserted_items_count": inserted_items_count
         }
     )
-
+    
 @nlp_router.get("/index/info/{project_id}")
 async def get_project_index_info(request: Request, project_id: str):
     
