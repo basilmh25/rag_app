@@ -1,4 +1,4 @@
-# mini-rag
+# rag_app
 
 This is a minimal implementation of the RAG model for question answering.
 
